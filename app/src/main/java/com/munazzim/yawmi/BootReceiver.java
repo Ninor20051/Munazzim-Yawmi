@@ -2,33 +2,71 @@ package com.munazzim.yawmi;
 
 import android.app.*;
 import android.content.*;
-import android.net.Uri;
 import android.os.Build;
 import org.json.*;
 
 public class BootReceiver extends BroadcastReceiver {
-    @Override public void onReceive(Context context, Intent intent) {
-        if (!Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) return;
-        String raw = context.getSharedPreferences("munazzim_data", Context.MODE_PRIVATE)
-            .getString("tasks", "[]");
+
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        String action = intent.getAction();
+
+        if (!Intent.ACTION_BOOT_COMPLETED.equals(action) &&
+            !"android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED".equals(action)) {
+            return;
+        }
+
+        String raw = context.getSharedPreferences(
+            "munazzim_data", Context.MODE_PRIVATE
+        ).getString("tasks", "[]");
+
         try {
-            JSONArray a = new JSONArray(raw);
-            AlarmManager am = (AlarmManager)context.getSystemService(Context.ALARM_SERVICE);
-            for (int i = 0; i < a.length(); i++) {
-                JSONObject o = a.getJSONObject(i);
-                long id = o.getLong("id"), time = o.getLong("time");
+            JSONArray tasks = new JSONArray(raw);
+            AlarmManager alarm = (AlarmManager)
+                context.getSystemService(Context.ALARM_SERVICE);
+
+            if (alarm == null) return;
+
+            for (int i = 0; i < tasks.length(); i++) {
+                JSONObject task = tasks.getJSONObject(i);
+
+                long id = task.getLong("id");
+                long time = task.getLong("time");
+
                 if (time <= System.currentTimeMillis()) continue;
+
                 Intent reminder = new Intent(context, ReminderReceiver.class);
-                reminder.putExtra("task", o.getString("title"));
+                reminder.putExtra("task", task.getString("title"));
                 reminder.putExtra("id", id);
-                PendingIntent pi = PendingIntent.getBroadcast(context, (int)id, reminder,
-                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-                if (am != null) {
-                    if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms())
-                        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, pi);
-                    else am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, pi);
+
+                PendingIntent pending = PendingIntent.getBroadcast(
+                    context,
+                    (int) id,
+                    reminder,
+                    PendingIntent.FLAG_UPDATE_CURRENT |
+                    PendingIntent.FLAG_IMMUTABLE
+                );
+
+                try {
+                    if (Build.VERSION.SDK_INT >= 31 &&
+                        !alarm.canScheduleExactAlarms()) {
+                        alarm.setAndAllowWhileIdle(
+                            AlarmManager.RTC_WAKEUP, time, pending
+                        );
+                    } else {
+                        alarm.setExactAndAllowWhileIdle(
+                            AlarmManager.RTC_WAKEUP, time, pending
+                        );
+                    }
+                } catch (SecurityException e) {
+                    alarm.setAndAllowWhileIdle(
+                        AlarmManager.RTC_WAKEUP, time, pending
+                    );
                 }
             }
-        } catch (Exception ignored) {}
+        } catch (Exception e) {
+            android.util.Log.e("MunazzimYawmi",
+                "Failed to restore reminders", e);
+        }
     }
 }

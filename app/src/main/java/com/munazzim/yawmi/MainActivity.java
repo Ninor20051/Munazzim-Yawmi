@@ -95,19 +95,36 @@ public class MainActivity extends Activity {
     }
 
     private void settingsDialog() {
-        EditText number = new EditText(this);
-        number.setSingleLine(true);
-        number.setHint("مثال: 2499XXXXXXXX");
-        number.setInputType(3);
-        number.setText(getSharedPreferences(PREFS, MODE_PRIVATE)
-                .getString("whatsapp_number", ""));
+        android.content.SharedPreferences prefs =
+            getSharedPreferences(PREFS, MODE_PRIVATE);
+
+        EditText contacts = new EditText(this);
+        contacts.setMinLines(4);
+        contacts.setGravity(Gravity.TOP);
+        contacts.setHint("الاسم|رقم الهاتف");
+
+        String saved = prefs.getString("whatsapp_contacts", "");
+        if (saved.isEmpty()) {
+            String oldNumber = prefs.getString("whatsapp_number", "").trim();
+            if (!oldNumber.isEmpty()) {
+                saved = "واتساب|" + oldNumber;
+            }
+        }
+        contacts.setText(saved);
+
         new AlertDialog.Builder(this)
-            .setTitle("رقم واتساب")
-            .setMessage("أدخل الرقم مع مفتاح الدولة، دون علامة +. سيُستخدم لفتح رسالة واتساب عند اختيار الإرسال.")
-            .setView(number)
-            .setPositiveButton("حفظ", (d, w) -> getSharedPreferences(PREFS, MODE_PRIVATE)
-                .edit().putString("whatsapp_number", number.getText().toString().trim()).apply())
-            .setNegativeButton("إلغاء", null).show();
+            .setTitle("أرقام واتساب")
+            .setMessage("أدخل كل جهة اتصال في سطر مستقل، بالصيغة: الاسم|الرقم. اكتب الرقم مع مفتاح الدولة دون علامة +.")
+            .setView(contacts)
+            .setPositiveButton("حفظ", (d, w) -> {
+                String value = contacts.getText().toString().trim();
+                prefs.edit()
+                    .putString("whatsapp_contacts", value)
+                    .apply();
+                Toast.makeText(this, "تم حفظ أرقام واتساب", Toast.LENGTH_SHORT).show();
+            })
+            .setNegativeButton("إلغاء", null)
+            .show();
     }
 
     private void chooseDateTime(Task old) {
