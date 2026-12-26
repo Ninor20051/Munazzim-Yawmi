@@ -70,6 +70,11 @@ public class MainActivity extends Activity {
         root.addView(settings);
         settings.setOnClickListener(v -> settingsDialog());
 
+        Button close = new Button(this);
+        close.setText("إغلاق التطبيق");
+        root.addView(close);
+        close.setOnClickListener(v -> finishAffinity());
+
         taskInput = new EditText(this);
         taskInput.setHint("اكتب المهمة أو الموعد");
         root.addView(taskInput);
