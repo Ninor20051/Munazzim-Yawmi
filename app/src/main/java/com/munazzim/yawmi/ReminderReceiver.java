@@ -2,10 +2,11 @@ package com.munazzim.yawmi;
 
 import android.app.*;
 import android.content.*;
+import android.media.AudioAttributes;
+import android.media.RingtoneManager;
 import android.net.Uri;
 import android.os.Build;
 import java.net.URLEncoder;
-import java.util.*;
 
 public class ReminderReceiver extends BroadcastReceiver {
 
@@ -16,39 +17,65 @@ public class ReminderReceiver extends BroadcastReceiver {
 
         long taskId = intent.getLongExtra("id", System.currentTimeMillis());
 
-        NotificationManager manager = (NotificationManager)
-            context.getSystemService(Context.NOTIFICATION_SERVICE);
+        NotificationManager manager =
+            (NotificationManager) context.getSystemService(
+                Context.NOTIFICATION_SERVICE
+            );
         if (manager == null) return;
+
+        Uri sound = RingtoneManager.getDefaultUri(
+            RingtoneManager.TYPE_ALARM
+        );
+        if (sound == null) {
+            sound = RingtoneManager.getDefaultUri(
+                RingtoneManager.TYPE_NOTIFICATION
+            );
+        }
 
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel channel = new NotificationChannel(
-                "daily_reminders",
-                "تذكيرات منظّم يومي",
+                "daily_reminders_v2",
+                "تذكيرات منظّم يومي الصوتية",
                 NotificationManager.IMPORTANCE_HIGH
+            );
+            channel.setDescription("إنذار صوتي واهتزاز عند موعد المهمة");
+            channel.enableVibration(true);
+            channel.setVibrationPattern(
+                new long[]{0, 700, 400, 700, 400, 1000}
+            );
+            channel.setSound(
+                sound,
+                new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
             );
             manager.createNotificationChannel(channel);
         }
 
         Notification.Builder builder = Build.VERSION.SDK_INT >= 26
-            ? new Notification.Builder(context, "daily_reminders")
+            ? new Notification.Builder(context, "daily_reminders_v2")
             : new Notification.Builder(context);
 
-        builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+        builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("تذكير من منظّم يومي")
             .setContentText(task)
             .setStyle(new Notification.BigTextStyle().bigText(task))
-            .setAutoCancel(true);
+            .setAutoCancel(true)
+            .setCategory(Notification.CATEGORY_ALARM)
+            .setVibrate(new long[]{0, 700, 400, 700, 400, 1000});
 
         if (Build.VERSION.SDK_INT < 26) {
-            builder.setPriority(Notification.PRIORITY_HIGH);
+            builder.setSound(sound);
+            builder.setPriority(Notification.PRIORITY_MAX);
         }
 
-        android.content.SharedPreferences prefs =
-            context.getSharedPreferences("munazzim_data", Context.MODE_PRIVATE);
+        SharedPreferences prefs = context.getSharedPreferences(
+            "munazzim_data", Context.MODE_PRIVATE
+        );
 
         String contacts = prefs.getString("whatsapp_contacts", "").trim();
 
-        // التوافق مع الرقم القديم إن لم توجد قائمة جهات اتصال
         if (contacts.isEmpty()) {
             String oldPhone = prefs.getString("whatsapp_number", "").trim();
             if (!oldPhone.isEmpty()) {
@@ -79,11 +106,9 @@ public class ReminderReceiver extends BroadcastReceiver {
                     Uri.parse("https://wa.me/" + phone + "?text=" + message)
                 );
 
-                int requestCode = (int)(taskId + index * 1009);
-
                 PendingIntent send = PendingIntent.getActivity(
                     context,
-                    requestCode,
+                    (int)(taskId + index * 1009),
                     wa,
                     PendingIntent.FLAG_UPDATE_CURRENT |
                     PendingIntent.FLAG_IMMUTABLE
@@ -94,14 +119,18 @@ public class ReminderReceiver extends BroadcastReceiver {
                     "واتساب: " + name,
                     send
                 );
-
                 index++;
+
             } catch (Exception e) {
-                android.util.Log.e("MunazzimYawmi",
-                    "WhatsApp action error", e);
+                android.util.Log.e(
+                    "MunazzimYawmi", "WhatsApp action error", e
+                );
             }
         }
 
-        manager.notify((int)(taskId & 0x7fffffff), builder.build());
+        manager.notify(
+            (int)(taskId & 0x7fffffff),
+            builder.build()
+        );
     }
 }
